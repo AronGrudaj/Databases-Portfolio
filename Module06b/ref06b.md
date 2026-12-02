@@ -1,0 +1,13 @@
+# Reflection 06b — Polyglot Persistence & the Decision
+
+## 1. Summary of What I Built & Decided
+In Module 6b, I moved from testing individual storage engines to designing and defending an end-to-end polyglot architecture for Kortmann. I evaluated the boundary between local embedded SQLite and a shared PostgreSQL server (observing row-level concurrency vs. network/daemon single points of failure), benchmarked SQLite's `JSON` support (`json_valid`, `json_extract`, `json_each`, and expression indexes in `json_bench.py`), compared key-value lookup patterns between `shelve` and SQLite (`kv_compare.py`), synthesized a one-page Decision Record grounded in concrete measurements from Modules 4, 6a, and 6b, and drafted a concrete problem-first project ticket (`Module06b/project-ticket.md`) for Session 8.
+
+## 2. Key Insights & "Aha!" Moments
+- **"Schemaless" still needs a deliberate schema:** Watching `json_bench.py` switch from `SEARCH device USING INDEX ix_device_vendor` to a full `SCAN device` simply because `meta ->> 'vendor'` didn't match the indexed `json_extract(meta, '$.vendor')` expression drove home that JSON columns shift schema discipline into constraints (`json_valid`) and exact index expressions rather than eliminating it.
+- **A server solves concurrency but introduces network failure:** PostgreSQL handled simultaneous writers on different rows effortlessly, yet stopping the database process broke every client at once. Local-first SQLite avoids network partitions entirely (staying strictly ACID on one node), which makes it ideal on the shop floor while reserving client-server PostgreSQL for multi-user coordination.
+- **Microbenchmarks need architectural context:** In `kv_compare.py`, `shelve` beat SQLite on 20,000 sequential `get` calls (`0.060s` vs. `3.151s`), yet defending our Decision Record to another pod made it clear why a SQLite `session` table is still the better production choice: `0.16 ms` per user lookup is plenty fast, and SQLite lets us query across sessions and avoid platform-dependent `dbm` files.
+- **Start from a person and a query, not a tool:** Writing the project ticket around Anke Reuter's Friday maintenance decision forced every storage choice (edge SQLite + JSON metadata + Parquet archive) to justify itself against a real question.
+
+## 3. Connection to Learning Goals & Next Steps
+I can now combine relational tables, validated JSON columns, key-value lookups, and columnar Parquet analytics into a cohesive polyglot design—and defend every trade-off with numbers. Next, in Module 7 (Final Project Studio), I will take Candidate 1 from `project-ticket.md` and build the complete, reproducible end-to-end system.
